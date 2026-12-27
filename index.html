@@ -2772,7 +2772,7 @@
                 <span class="text-xs font-bold text-teal-300 font-tactical">3. SOCIAL MGR</span>
                 <span id="dot-social" class="w-2 h-2 rounded-full bg-slate-500"></span>
             </div>
-            <p id="model-badge-social" class="text-[10px] text-sky-300/75 mono mt-0.5 truncate">OpenRouter • claude-3.7-sonnet</p>
+            <p id="model-badge-social" class="text-[10px] text-sky-300/75 mono mt-0.5 truncate">OpenRouter • claude-sonnet-latest</p>
             <p id="status-social" class="text-[11px] text-cyan-50/90 mt-1">Standby di Social Desk</p>
         </div>
     </aside>
@@ -2930,7 +2930,7 @@
                 <!-- TAB 1: FAST MODE -->
                 <div id="config-tab-fast" class="space-y-4">
                     <div class="rounded-xl bg-sky-500/10 border border-sky-400/30 p-3 text-[11px] text-sky-200 leading-relaxed">
-                        <strong>Mode Cepat:</strong> Isi <strong>OpenRouter Master API Key</strong> untuk menggerakkan Scriptwriter (<code>openai/gpt-4o</code>), Video Prod (Gambar AI / Veo 3.1), TTS OpenRouter (<code>openai/gpt-audio-mini</code>), dan Social Mgr (<code>anthropic/claude-3.7-sonnet</code>). Tambahkan <strong>Google AI Studio Key</strong> (opsional) untuk suara narator native <em>Gemini TTS Indonesia</em> atau Google Veo.
+                        <strong>Mode Cepat:</strong> Isi <strong>OpenRouter Master API Key</strong> untuk menggerakkan Scriptwriter (<code>openai/gpt-4o</code>), Video Prod (Gambar AI / Veo 3.1), TTS OpenRouter (<code>openai/gpt-audio-mini</code>), dan Social Mgr (<code>~anthropic/claude-sonnet-latest</code>). Tambahkan <strong>Google AI Studio Key</strong> (opsional) untuk suara narator native <em>Gemini TTS Indonesia</em> atau Google Veo.
                     </div>
 
                     <div class="rounded-xl bg-slate-900/80 border border-sky-500/30 p-3.5 space-y-2.5">
@@ -3682,7 +3682,7 @@
                 { id: 'black-forest-labs/flux.2-pro', label: 'FLUX.2 Pro' },
                 { id: 'google/veo-3.1-fast', label: 'Google Veo 3.1 Fast (Video)' },
                 { id: 'bytedance/seedance-1-pro', label: 'Seedance 1 Pro (Video)' },
-                { id: 'anthropic/claude-3.7-sonnet', label: 'Claude 3.7 Sonnet' }
+                { id: '~anthropic/claude-sonnet-latest', label: 'Claude Sonnet (terbaru)' }
             ],
             gemini: [
                 { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
@@ -3729,7 +3729,7 @@ Aturan Wajib:
             agents: {
                 writer:   { provider: 'openrouter', model: 'openai/gpt-4o', customModel: '', apiKey: '' },
                 producer: { provider: 'openrouter', model: 'google/gemini-2.5-flash', customModel: '', apiKey: '' },
-                social:   { provider: 'openrouter', model: 'anthropic/claude-3.7-sonnet', customModel: '', apiKey: '' }
+                social:   { provider: 'openrouter', model: '~anthropic/claude-sonnet-latest', customModel: '', apiKey: '' }
             }
         };
 
@@ -3907,7 +3907,7 @@ Aturan Wajib:
                 }
                 if (role === 'social') {
                     return orKey
-                        ? { provider: 'openrouter', model: 'anthropic/claude-3.7-sonnet', apiKey: orKey }
+                        ? { provider: 'openrouter', model: '~anthropic/claude-sonnet-latest', apiKey: orKey }
                         : gemKey
                             ? { provider: 'gemini', model: 'gemini-2.5-flash', apiKey: gemKey }
                             : { provider: 'builtin', model: 'gemini-3-flash-preview', apiKey: '' };
@@ -3975,6 +3975,12 @@ Aturan Wajib:
                 if (rawAI) {
                     const parsed = JSON.parse(rawAI);
                     if (parsed.agents) Object.assign(aiState, parsed);
+                    // Ganti model lama yang sudah dipensiunkan pada konfigurasi tersimpan
+                    Object.values(aiState.agents).forEach(a => {
+                        ['model', 'customModel'].forEach(k => {
+                            if (/claude-3\.[57]-sonnet/.test(a[k] || '')) a[k] = '~anthropic/claude-sonnet-latest';
+                        });
+                    });
                 }
                 const rawSkill = localStorage.getItem(STORAGE_KEY_SKILL);
                 if (rawSkill) Object.assign(skillState, JSON.parse(rawSkill));
@@ -5331,9 +5337,14 @@ Aturan Wajib:
             }
         }
 
+        let lastAgentError = '';
         async function callAgentLLM(role, systemPrompt, userPrompt) {
+            lastAgentError = '';
             const cfg = getResolvedAgentConfig(role);
-            if (cfg.provider === 'builtin' || !cfg.apiKey) return null;
+            if (cfg.provider === 'builtin' || !cfg.apiKey) {
+                lastAgentError = 'API key belum terbaca. Buka Akun AI, isi key pada tab yang dipakai, lalu klik Simpan';
+                return null;
+            }
 
             try {
                 if (cfg.provider === 'openrouter') {
@@ -5375,6 +5386,7 @@ Aturan Wajib:
                     return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
                 }
             } catch (err) {
+                lastAgentError = err.message;
                 console.warn(`Agent ${role} fallback:`, err);
                 showToast(`Agen ${role} fallback: ${err.message}`, 'warn');
                 return null;
@@ -11347,7 +11359,7 @@ Balas HANYA JSON valid: {"instagram":"...","threads":"...","facebook":"..."}`;
                     threads: `${topic}\n\n${base}`.slice(0, 420),
                     facebook: `${topic}\n\n${base}\n\n${tag}`
                 };
-                socialSetStatus(raw ? 'Balasan AI tidak terbaca; memakai kerangka sederhana. Edit manual.' : 'API key Agen 3 belum aktif; memakai kerangka sederhana. Edit manual.');
+                socialSetStatus(raw ? 'Balasan AI tidak terbaca; memakai kerangka sederhana. Edit manual.' : `Agen 3 gagal: ${lastAgentError || 'balasan AI kosong'}. Memakai kerangka sederhana. Edit manual.`);
             } else {
                 socialSetStatus('Caption siap. Baca dan edit dulu sebelum dibagikan.');
             }
